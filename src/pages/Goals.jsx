@@ -157,7 +157,7 @@ export default function Goals() {
                 <p>Set weekly and monthly goals, schedule upcoming events</p>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '24px', alignItems: 'start' }}>
+            <div className="responsive-2col">
                 {/* Goals Column */}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
                     {/* Weekly Goals */}

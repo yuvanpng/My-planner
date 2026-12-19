@@ -190,7 +190,7 @@ function SettingsPanel() {
     };
 
     return (
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+        <div className="responsive-2col">
             {/* Weights */}
             <div className="card">
                 <div className="card-header"><div className="card-title"><Settings2 size={15} /> Scoring Weights</div></div>

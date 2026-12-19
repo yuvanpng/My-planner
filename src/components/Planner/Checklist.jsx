@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { CheckSquare, Check, X, Plus, Calendar as CalendarIcon, GripVertical } from 'lucide-react';
 import { getTodosForDate, addTodo, toggleTodo, deleteTodo } from '../../lib/store';
 
@@ -9,16 +9,19 @@ export default function Checklist({ date }) {
     const [newDeadline, setNewDeadline] = useState('');
     const [showDeadline, setShowDeadline] = useState(false);
 
-    useEffect(() => { loadTodos(); }, [date, tab]);
+    const loadTodos = useCallback(() => {
+        setTodos(getTodosForDate(date, null));
+    }, [date]);
 
-    function loadTodos() {
-        const category = tab === 'all' ? null : tab;
-        setTodos(getTodosForDate(date, category));
-    }
+    useEffect(() => {
+        loadTodos();
+        window.addEventListener('planner-data-updated', loadTodos);
+        return () => window.removeEventListener('planner-data-updated', loadTodos);
+    }, [loadTodos]);
 
     function handleAdd() {
         if (!newTitle.trim()) return;
-        const category = tab === 'all' ? 'personal' : tab;
+        const category = tab === 'work' ? 'work' : 'personal';
         addTodo({
             title: newTitle.trim(),
             category,
@@ -29,16 +32,19 @@ export default function Checklist({ date }) {
         setNewDeadline('');
         setShowDeadline(false);
         loadTodos();
+        window.dispatchEvent(new CustomEvent('planner-data-updated'));
     }
 
     function handleToggle(id) {
         toggleTodo(id);
         loadTodos();
+        window.dispatchEvent(new CustomEvent('planner-data-updated'));
     }
 
     function handleDelete(id) {
         deleteTodo(id);
         loadTodos();
+        window.dispatchEvent(new CustomEvent('planner-data-updated'));
     }
 
     function handleKeyDown(e) {
@@ -56,67 +62,107 @@ export default function Checklist({ date }) {
         return { text: d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }), className: '' };
     }
 
-    // Drag start: make todo items draggable to schedule
     function handleDragStart(e, todo) {
         e.dataTransfer.setData('text/plain', todo.title);
         e.dataTransfer.effectAllowed = 'copy';
     }
 
-    // Show persistent task origin
     function isPersistent(todo) {
         return todo.date !== date && !todo.completed;
     }
+
+    const todoCount = todos.filter(t => !t.completed).length;
+    const doneCount = todos.filter(t => t.completed).length;
+
+    const filteredTodos = todos.filter(t => {
+        if (tab === 'todo') return !t.completed;
+        if (tab === 'done') return t.completed;
+        if (tab === 'work') return t.category === 'work';
+        if (tab === 'personal') return t.category === 'personal';
+        return true;
+    });
+
+    const tabs = [
+        { id: 'all', label: 'All', count: todos.length },
+        { id: 'todo', label: 'To Do', count: todoCount },
+        { id: 'done', label: 'Done', count: doneCount },
+        { id: 'personal', label: 'Personal', count: todos.filter(t => t.category === 'personal').length },
+    ];
 
     return (
         <div className="card">
             <div className="card-header">
                 <div className="card-title">
                     <CheckSquare />
-                    Checklist
+                    Today&apos;s Tasks
                 </div>
+                <button
+                    type="button"
+                    className="btn btn-sm"
+                    style={{ background: 'var(--bg-elevated)', color: 'var(--text-secondary)', fontSize: '0.75rem' }}
+                    onClick={() => window.dispatchEvent(new CustomEvent('open-quick-add'))}
+                >
+                    <Plus size={13} /> New
+                </button>
             </div>
 
-            <div className="checklist-tabs">
-                {['all', 'personal'].map(t => (
+            <div className="status-pills-row">
+                {tabs.map(t => (
                     <button
-                        key={t}
-                        className={`checklist-tab ${tab === t ? 'active' : ''}`}
-                        onClick={() => setTab(t)}
+                        key={t.id}
+                        type="button"
+                        className={`status-pill-btn ${tab === t.id ? 'active' : ''}`}
+                        onClick={() => setTab(t.id)}
                     >
-                        {t.charAt(0).toUpperCase() + t.slice(1)}
+                        <span className="status-pill-count">{t.count}</span>
+                        <span>{t.label}</span>
                     </button>
                 ))}
             </div>
 
             <div>
-                {todos.map(todo => {
-                     const dl = formatDeadline(todo.deadline);
-                     const persistent = isPersistent(todo);
-                     return (
-                         <div
-                             key={todo.id}
-                             className="checklist-item"
-                             draggable
-                             onDragStart={e => handleDragStart(e, todo)}
-                             style={{ cursor: 'grab' }}
-                         >
-                             <GripVertical size={12} style={{ color: 'var(--text-tertiary)', opacity: 0.4, flexShrink: 0 }} />
-                             <button
-                                 className={`checkbox ${todo.completed ? 'checked' : ''}`}
-                                 onClick={() => handleToggle(todo.id)}
-                             >
-                                 {todo.completed && <Check />}
-                             </button>
-                             <div style={{ flex: 1, minWidth: 0 }}>
-                                 <span className={`checklist-text ${todo.completed ? 'completed' : ''}`}>
-                                     {todo.title}
-                                 </span>
-                                 {persistent && (
-                                     <span style={{ fontSize: '0.6rem', color: 'var(--accent-warning)', marginLeft: '6px' }}>
-                                         carried over
-                                     </span>
-                                 )}
-                             </div>
+                {filteredTodos.map(todo => {
+                    const dl = formatDeadline(todo.deadline);
+                    const persistent = isPersistent(todo);
+                    return (
+                        <div
+                            key={todo.id}
+                            className="checklist-item"
+                            draggable
+                            onDragStart={e => handleDragStart(e, todo)}
+                            style={{ cursor: 'grab' }}
+                        >
+                            <GripVertical size={12} style={{ color: 'var(--text-tertiary)', opacity: 0.4, flexShrink: 0 }} />
+                            <button
+                                className={`checkbox ${todo.completed ? 'checked' : ''}`}
+                                onClick={() => handleToggle(todo.id)}
+                            >
+                                {todo.completed && <Check />}
+                            </button>
+                            <div style={{ flex: 1, minWidth: 0 }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                                    <span className={`checklist-text ${todo.completed ? 'completed' : ''}`}>
+                                        {todo.title}
+                                    </span>
+                                    {todo.priority === 'high' && (
+                                        <span style={{
+                                            fontSize: '0.62rem',
+                                            fontWeight: 700,
+                                            padding: '2px 7px',
+                                            borderRadius: 999,
+                                            background: 'rgba(239, 68, 68, 0.12)',
+                                            color: '#dc2626',
+                                        }}>
+                                            High
+                                        </span>
+                                    )}
+                                </div>
+                                {persistent && (
+                                    <span style={{ fontSize: '0.62rem', color: 'var(--accent-warning)' }}>
+                                        carried over
+                                    </span>
+                                )}
+                            </div>
                             {dl && (
                                 <span className={`checklist-deadline ${dl.className}`}>{dl.text}</span>
                             )}
@@ -127,9 +173,9 @@ export default function Checklist({ date }) {
                     );
                 })}
 
-                {todos.length === 0 && (
+                {filteredTodos.length === 0 && (
                     <div className="empty-state">
-                        <p>No tasks yet. Add one below.</p>
+                        <p>No tasks in this view. Add one below.</p>
                     </div>
                 )}
             </div>
@@ -137,7 +183,7 @@ export default function Checklist({ date }) {
             <div className="add-todo-row">
                 <input
                     className="input"
-                    placeholder="Add a task..."
+                    placeholder="Quick add a task..."
                     value={newTitle}
                     onChange={e => setNewTitle(e.target.value)}
                     onKeyDown={handleKeyDown}

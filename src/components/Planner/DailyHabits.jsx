@@ -17,7 +17,12 @@ export default function DailyHabits({ date }) {
     const [newName, setNewName] = useState('');
     const [newCategory, setNewCategory] = useState('general');
 
-    useEffect(() => { load(); }, [date]);
+    useEffect(() => {
+        load();
+        const onUpdate = () => load();
+        window.addEventListener('planner-data-updated', onUpdate);
+        return () => window.removeEventListener('planner-data-updated', onUpdate);
+    }, [date]);
 
     function load() {
         setHabits(getHabits());

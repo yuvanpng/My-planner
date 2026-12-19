@@ -25,6 +25,9 @@ export default function Schedule({ date }) {
     useEffect(() => {
         loadEntries();
         setHints(getScheduleHints());
+        const onUpdate = () => loadEntries();
+        window.addEventListener('planner-data-updated', onUpdate);
+        return () => window.removeEventListener('planner-data-updated', onUpdate);
     }, [date]);
 
     useEffect(() => {
